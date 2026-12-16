@@ -19,5 +19,5 @@ proc-macro2 = "1.0"
 
 [dev-dependencies]
 trybuild = "1.0"
-toxi-db = { version = "3" }
+toxi-db = { version = "3", path = "../toxi-db" }
 sqlx = { version = "0.8.2", features = ["macros", "any"] }
