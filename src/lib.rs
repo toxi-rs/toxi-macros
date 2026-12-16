@@ -525,9 +525,7 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                     }
                 });
                 
-                if let Err(e) = res {
-                    return Err(e);
-                }
+                res?;
             }
         }
     }
@@ -681,9 +679,7 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 }
             });
             
-            if let Err(e) = res {
-                return Err(e);
-            }
+            res?;
             
             let m_name = model_name.ok_or_else(|| syn::Error::new(attr.span(), "missing `model` in relation"))?;
             let fk_name = foreign_key.ok_or_else(|| syn::Error::new(attr.span(), "missing `foreign_key` in relation"))?;
@@ -837,14 +833,10 @@ fn parse_model_attributes(input: &DeriveInput) -> syn::Result<(String, Vec<Strin
         ));
     }
 
-    let final_table_name = if table_name.is_some() {
-        table_name.unwrap()
-    } else if table_alias.is_some() {
-        table_alias.unwrap()
-    } else {
+    let final_table_name = table_name.or(table_alias).unwrap_or_else(|| {
         let name = &input.ident;
         format!("{}s", name.to_string().to_lowercase())
-    };
+    });
 
     Ok((final_table_name, primary_keys))
 }
