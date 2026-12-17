@@ -21,10 +21,3 @@ proc-macro2 = "1.0"
 trybuild = "1.0"
 toxi-db = { version = "3" }
 sqlx = { version = "0.8.2", features = ["macros", "any"] }
-
-# Local development builds against the tree, not the registry. A patch
-# section only applies when this crate is the root being built, so it does
-# not follow the crate into anyone else's build - unlike a path on the
-# dependency itself, which makes the crate unusable as a git dependency.
-[patch.crates-io]
-toxi-db = { path = "../toxi-db" }
