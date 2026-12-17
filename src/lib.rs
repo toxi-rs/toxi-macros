@@ -208,9 +208,7 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
         format!("INSERT INTO {} DEFAULT VALUES", table_name)
     } else {
         let create_cols = create_cols_list.join(", ");
-        let create_placeholders: Vec<_> = (1..=create_cols_list.len())
-            .map(|i| format!("${}", i))
-            .collect();
+        let create_placeholders: Vec<_> = (0..create_cols_list.len()).map(|_| "?").collect();
         let create_placeholders_str = create_placeholders.join(", ");
         format!(
             "INSERT INTO {} ({}) VALUES ({})",
@@ -220,23 +218,25 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
 
     let mut update_sets_list = Vec::new();
     for (i, field_name) in non_id_names_str.iter().enumerate() {
-        update_sets_list.push(format!("{} = ${}", field_name, i + 1));
+        let _ = i;
+        update_sets_list.push(format!("{} = ?", field_name));
     }
 
     let mut param_count = non_id_names_str.len();
     if has_updated_at {
         param_count += 1;
-        update_sets_list.push(format!("updated_at = ${}", param_count));
+        update_sets_list.push("updated_at = ?".to_string());
     }
 
     let update_sets_str = update_sets_list.join(", ");
-    let update_where = format!("WHERE id = ${}", param_count + 1);
+    let _ = param_count;
+    let update_where = "WHERE id = ?".to_string();
     let update_query = format!("UPDATE {} SET {} {}", table_name, update_sets_str, update_where);
 
-    let hard_delete_query = format!("DELETE FROM {} WHERE id = $1", table_name);
+    let hard_delete_query = format!("DELETE FROM {} WHERE id = ?", table_name);
 
     let delete_impl = if has_deleted_at {
-        let soft_delete_query = format!("UPDATE {} SET deleted_at = $1 WHERE id = $2", table_name);
+        let soft_delete_query = format!("UPDATE {} SET deleted_at = ? WHERE id = ?", table_name);
         let field = find_field("deleted_at").unwrap();
         let now_logic = if is_option_datetime_type(&field.ty) {
             quote! { ::toxi::db::chrono::Utc::now() }
@@ -249,10 +249,10 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 self.before_delete(db).await?;
 
                 let now = #now_logic;
-                let query = ::toxi::db::sqlx::query(#soft_delete_query)
+                let query = ::toxi::db::query(#soft_delete_query)
                     .bind(now)
                     .bind(&self.id);
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_delete
                 self.after_delete(db).await?;
@@ -265,9 +265,9 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 // Lifecycle hooks: before_delete
                 self.before_delete(db).await?;
 
-                let query = ::toxi::db::sqlx::query(#hard_delete_query)
+                let query = ::toxi::db::query(#hard_delete_query)
                     .bind(&self.id);
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_delete
                 self.after_delete(db).await?;
@@ -277,12 +277,12 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
     };
 
     let restore_impl = if has_deleted_at {
-        let restore_query = format!("UPDATE {} SET deleted_at = NULL WHERE id = $1", table_name);
+        let restore_query = format!("UPDATE {} SET deleted_at = NULL WHERE id = ?", table_name);
         quote! {
             async fn restore(&mut self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<()> {
-                let query = ::toxi::db::sqlx::query(#restore_query)
+                let query = ::toxi::db::query(#restore_query)
                     .bind(&self.id);
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
                 self.deleted_at = None;
                 Ok(())
             }
@@ -505,8 +505,8 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                         
                         validation_checks.push(quote! {
                             {
-                                let query = format!("SELECT COUNT(*) FROM {} WHERE {} = $1 AND id != $2", #t_name, #c_name);
-                                let row = db.fetch_one(::toxi::db::sqlx::query(&query).bind(&self.#field_name).bind(self.id)).await
+                                let query = format!("SELECT COUNT(*) FROM {} WHERE {} = ? AND id != ?", #t_name, #c_name);
+                                let row = db.fetch_one_sql(::toxi::db::query(query).bind(&self.#field_name).bind(self.id)).await
                                     .map_err(|e| format!("Database error during unique validation: {}", e))?;
                                     
                                 if let Some(r) = row {
@@ -591,14 +591,14 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 self.before_save(db).await?;
                 self.before_create(db).await?;
 
-                let query = ::toxi::db::sqlx::query(#create_query);
+                let query = ::toxi::db::query(#create_query);
                 #(
                     let query = query.bind(&self.#non_id_names);
                 )*
                 #created_at_logic
                 #updated_at_create_logic
 
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_create, after_save
                 self.after_create(db).await?;
@@ -611,14 +611,14 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 self.before_save(db).await?;
                 self.before_update(db).await?;
 
-                let query = ::toxi::db::sqlx::query(#update_query);
+                let query = ::toxi::db::query(#update_query);
                 #(
                     let query = query.bind(&self.#non_id_names);
                 )*
                 #updated_at_update_logic
 
                 let query = query.bind(&self.id);
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_update, after_save
                 self.after_update(db).await?;
@@ -629,9 +629,9 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
             #delete_impl
 
             async fn force_delete(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<()> {
-                let query = ::toxi::db::sqlx::query(#hard_delete_query)
+                let query = ::toxi::db::query(#hard_delete_query)
                     .bind(&self.id);
-                db.execute_query(query).await?;
+                db.execute_sql(query).await?;
                 Ok(())
             }
 
