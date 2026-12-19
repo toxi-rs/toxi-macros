@@ -1091,9 +1091,12 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "schannel"
-version = "0.1.31"
+version = "0.1.30"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
+checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
+dependencies = [
+ "windows-sys 0.61.2",
+]
 
 [[package]]
 name = "scopeguard"
@@ -1665,7 +1668,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "toxi-db"
-version = "3.2.1"
+version = "4.0.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -1676,24 +1679,13 @@ dependencies = [
  "sqlx",
  "thiserror",
  "tokio",
- "toxi-macros 3.1.0",
+ "toxi-macros",
  "uuid",
 ]
 
 [[package]]
 name = "toxi-macros"
-version = "3.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff112a183be926e8b9e8c1e3f0ed1721fc08cbf234a1e1dd8e357b74b67163cb"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.114",
-]
-
-[[package]]
-name = "toxi-macros"
-version = "3.1.1"
+version = "4.0.0"
 dependencies = [
  "proc-macro2",
  "quote",

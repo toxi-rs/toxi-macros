@@ -4,7 +4,7 @@
 //!
 //! ## `#[derive(Model)]`
 //!
-//! Derives ORM functionality for a struct — generates table mapping,
+//! Derives ORM functionality for a struct, generates table mapping,
 //! CRUD operations, query builders, and relationship accessors.
 //!
 //! ```rust,ignore
@@ -22,10 +22,10 @@
 //!
 //! ## Attributes
 //!
-//! - `#[model(table = "users")]` — override table name
-//! - `#[validate(length(min = 1, max = 100))]` — field validation
-//! - `#[has_many(posts)]` — define a has-many relationship
-//! - `#[belongs_to(user)]` — define a belongs-to relationship
+//! - `#[model(table = "users")]`: override table name
+//! - `#[validate(length(min = 1, max = 100))]`: field validation
+//! - `#[has_many(posts)]`: define a has-many relationship
+//! - `#[belongs_to(user)]`: define a belongs-to relationship
 
 use proc_macro::TokenStream;
 use quote::quote;
