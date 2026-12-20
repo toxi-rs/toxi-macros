@@ -3,6 +3,7 @@ fn model_derive_ui() {
     let t = trybuild::TestCases::new();
     t.pass("tests/ui/pass_table_name.rs");
     t.pass("tests/ui/pass_table_alias.rs");
+    t.pass("tests/ui/pass_relations.rs");
     t.compile_fail("tests/ui/fail_non_struct.rs");
     t.compile_fail("tests/ui/fail_unnamed_struct.rs");
     t.compile_fail("tests/ui/fail_missing_id.rs");

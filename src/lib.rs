@@ -688,11 +688,15 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
             let model_ident = syn::Ident::new(&m_name, proc_macro2::Span::call_site());
             let rel_ident = syn::Ident::new(&rel_name, proc_macro2::Span::call_site());
             
+            // Every relation method answers with OrmResult. The query
+            // builder behind the lazy ones does, and a user loading a
+            // relation lazily here and eagerly there should not be handed
+            // two error types to reconcile. OrmError carries sqlx::Error.
             if is_has_many {
                 let eager_ident = syn::Ident::new(&format!("eager_load_{}", rel_name), proc_macro2::Span::call_site());
                 relation_methods.push(quote! {
                     /// Lazy-load: fetches related rows one-by-one (N+1).
-                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<Vec<#model_ident>> {
+                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::OrmResult<Vec<#model_ident>> {
                         #model_ident::query().filter_eq(#fk_name, self.id).fetch_all(db).await
                     }
 
@@ -701,16 +705,16 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                     pub async fn #eager_ident(
                         db: &impl ::toxi::db::Database,
                         parents: &[Self],
-                    ) -> ::toxi::db::Result<std::collections::HashMap<i64, Vec<#model_ident>>> {
+                    ) -> ::toxi::db::OrmResult<std::collections::HashMap<i64, Vec<#model_ident>>> {
                         let ids: Vec<i64> = parents.iter().map(|p| p.id).collect();
-                        ::toxi::db::HasMany::<Self, #model_ident>::eager_load(db, &ids, #fk_name).await
+                        Ok(::toxi::db::HasMany::<Self, #model_ident>::eager_load(db, &ids, #fk_name).await?)
                     }
                 });
             } else if is_has_one {
                 let eager_ident = syn::Ident::new(&format!("eager_load_{}", rel_name), proc_macro2::Span::call_site());
                 relation_methods.push(quote! {
                     /// Lazy-load: fetches related row one-by-one (N+1).
-                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<Option<#model_ident>> {
+                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::OrmResult<Option<#model_ident>> {
                         #model_ident::query().filter_eq(#fk_name, self.id).fetch_one(db).await
                     }
 
@@ -719,9 +723,9 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                     pub async fn #eager_ident(
                         db: &impl ::toxi::db::Database,
                         parents: &[Self],
-                    ) -> ::toxi::db::Result<std::collections::HashMap<i64, Option<#model_ident>>> {
+                    ) -> ::toxi::db::OrmResult<std::collections::HashMap<i64, Option<#model_ident>>> {
                         let ids: Vec<i64> = parents.iter().map(|p| p.id).collect();
-                        ::toxi::db::HasOne::<Self, #model_ident>::eager_load(db, &ids, #fk_name).await
+                        Ok(::toxi::db::HasOne::<Self, #model_ident>::eager_load(db, &ids, #fk_name).await?)
                     }
                 });
             } else if is_belongs_to {
@@ -729,8 +733,8 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 let eager_ident = syn::Ident::new(&format!("eager_load_{}", rel_name), proc_macro2::Span::call_site());
                 relation_methods.push(quote! {
                     /// Lazy-load: fetches parent one-by-one (N+1).
-                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<Option<#model_ident>> {
-                        #model_ident::find(db, self.#fk_ident).await
+                    pub async fn #rel_ident(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::OrmResult<Option<#model_ident>> {
+                        Ok(#model_ident::find(db, self.#fk_ident).await?)
                     }
 
                     /// Eager-load: fetches parents for many children in a single IN query.
@@ -738,9 +742,9 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                     pub async fn #eager_ident(
                         db: &impl ::toxi::db::Database,
                         children: &[Self],
-                    ) -> ::toxi::db::Result<std::collections::HashMap<i64, Option<#model_ident>>> {
+                    ) -> ::toxi::db::OrmResult<std::collections::HashMap<i64, Option<#model_ident>>> {
                         let ids: Vec<i64> = children.iter().map(|c| c.#fk_ident).collect();
-                        ::toxi::db::BelongsTo::<Self, #model_ident>::eager_load(db, &ids).await
+                        Ok(::toxi::db::BelongsTo::<Self, #model_ident>::eager_load(db, &ids).await?)
                     }
                 });
             }
