@@ -24,6 +24,8 @@ jobs:
           cat > .cargo/config.toml <<'EOF'
           [patch.crates-io]
           toxi-db = { git = "https://github.com/toxi-rs/toxi-db.git", branch = "main" }
+          # toxi-db wants this crate back, and the one on crates.io is 3.x.
+          toxi-macros = { path = "." }
           EOF
       - name: Check all targets
         run: cargo check --all-targets
