@@ -15,3 +15,10 @@ which remains the full documentation hub.
 ### Changed
 
 - Generated code needs toxi-db 4.
+
+### Documentation
+
+- The README now covers every attribute the derive accepts, every item it generates, what the generated code assumes, and the compile errors a user actually hits with what each one means. Three of those errors name nothing the derive emitted and so said nothing about the cause: `cannot find 'toxi' in the list of imported crates` for a missing facade alias, `the trait bound 'for<'r> User: FromRow<'r, AnyRow>' is not satisfied` for a missing sqlx derive, and `the name 'columns' is defined multiple times` for two models in one module, since a `columns` module is emitted beside each struct.
+- `#[validate(...)]` has seven forms, of which the README previously named three. All seven are now documented with the field types they accept, and `tests/ui/pass_validators.rs` compiles a model using every one of them. A `#[validate(...)]` key that is not one of the seven is accepted and ignored, which is now stated rather than discovered.
+- `#[model(primary_key = "...")]` takes one name per occurrence. The composite form the README gave, `primary_key = "a", "b"`, is not attribute syntax and stops at `unexpected literal in nested attribute, expected ident`. The attribute changes which columns the INSERT skips and what `is_persisted` reads; `update`, `delete`, `force_delete` and `restore` key on `self.id` in every case. Documented, with the two errors a model without an `id` field reaches.
+- `tests/ui/fail_relation_missing_name.rs` and `fail_relation_bad_property.rs` pin the two relation-attribute errors the README quotes.

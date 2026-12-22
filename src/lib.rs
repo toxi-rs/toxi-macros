@@ -1,31 +1,69 @@
 //! # Toxi Macros
 //!
-//! Procedural macros for the Toxi framework.
+//! One derive, `#[derive(Model)]`, which writes the `toxi_db::Model` impl
+//! for a struct. You do not normally depend on this crate directly: toxi-db
+//! re-exports the derive, and the code it emits only compiles against
+//! toxi-db anyway.
 //!
-//! ## `#[derive(Model)]`
+//! ```ignore
+//! extern crate toxi_db as toxi;
 //!
-//! Derives ORM functionality for a struct, generates table mapping,
-//! CRUD operations, query builders, and relationship accessors.
-//!
-//! ```rust,ignore
+//! use sqlx::FromRow;
 //! use toxi_db::Model;
 //!
-//! #[derive(Model)]
+//! #[derive(Model, FromRow)]
+//! #[model(table = "users")]
 //! struct User {
 //!     id: i64,
 //!     name: String,
+//!     #[validate(email)]
 //!     email: String,
 //! }
-//!
-//! // Generated: User::find_by_id(), User::create(), User::query(), etc.
 //! ```
+//!
+//! Three things have to be in scope, and each has a compile error that
+//! does not immediately say so:
+//!
+//! - The name `toxi`. Everything emitted is an absolute `::toxi::db::`
+//!   path, so `extern crate toxi_db as toxi;` at the crate root when
+//!   toxi-db is used without the facade. Otherwise:
+//!   `cannot find 'toxi' in the list of imported crates`.
+//! - `sqlx`, as a direct dependency. `FromRow` is its derive and
+//!   `Model` requires it. Otherwise:
+//!   `the trait bound 'for<'r> User: FromRow<'r, AnyRow>' is not satisfied`.
+//! - One model per module. A `columns` module is emitted beside each
+//!   struct. Otherwise: `the name 'columns' is defined multiple times`.
+//!
+//! ## What is generated
+//!
+//! `impl Model for User`, with `table_name`, `schema`, `fields`,
+//! `has_soft_delete`, `create`, `update`, `delete`, `force_delete`,
+//! `restore`, `validate` and `is_persisted`. A `pub mod columns` of
+//! `&'static str` constants, one per field, upper-cased. An `impl User`
+//! block holding the relation accessors, when there are any.
+//!
+//! The statements use `?` placeholders and go out through
+//! `toxi_db::query` and `Database::execute_sql`, so they are translated
+//! for whichever backend the pool is connected to.
 //!
 //! ## Attributes
 //!
-//! - `#[model(table = "users")]`: override table name
-//! - `#[validate(length(min = 1, max = 100))]`: field validation
-//! - `#[has_many(posts)]`: define a has-many relationship
-//! - `#[belongs_to(user)]`: define a belongs-to relationship
+//! On the struct: `#[model(table = "...")]` or
+//! `#[model(table_name = "...")]` for the table,
+//! `#[model(primary_key = "...")]` for the key field, and
+//! `#[has_many(...)]`, `#[has_one(...)]`, `#[belongs_to(...)]` for
+//! relations, each taking `model`, `foreign_key` and `name`.
+//!
+//! On a field: `#[validate(email)]`, `url`, `length(min, max)`,
+//! `range(min, max)`, `regex = "..."`, `custom = "method"` and
+//! `unique(table, column)`.
+//!
+//! The field names `created_at`, `updated_at` and `deleted_at` are
+//! recognised by name: the first two are filled in on write, and the third
+//! turns on soft deletes.
+//!
+//! The README has the full table of what each attribute generates, what
+//! the generated code assumes, and the compile errors with what they mean.
 
 use proc_macro::TokenStream;
 use quote::quote;
@@ -33,9 +71,13 @@ use syn::{
     parse_macro_input, spanned::Spanned, Data, DeriveInput, Fields, LitStr, Type,
 };
 
-/// Derive macro that generates ORM functionality for a struct.
+/// Write the `toxi_db::Model` impl for a struct.
 ///
-/// See crate-level documentation for usage and attributes.
+/// Requires named fields, an `id` field of type `i64`, `Uuid` or `String`,
+/// a resolvable `toxi` crate name, and a `FromRow` impl alongside.
+///
+/// See the crate-level documentation and the README for the attributes,
+/// what is generated, and the compile errors.
 #[proc_macro_derive(Model, attributes(validate, model, has_many, has_one, belongs_to))]
 pub fn derive_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);

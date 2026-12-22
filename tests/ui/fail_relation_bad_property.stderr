@@ -1,0 +1,5 @@
+error: unsupported relation property
+ --> tests/ui/fail_relation_bad_property.rs:3:28
+  |
+3 | #[has_many(model = "Book", fk = "author_id", name = "books")]
+  |                            ^^

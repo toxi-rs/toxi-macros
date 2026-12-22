@@ -4,6 +4,7 @@ fn model_derive_ui() {
     t.pass("tests/ui/pass_table_name.rs");
     t.pass("tests/ui/pass_table_alias.rs");
     t.pass("tests/ui/pass_relations.rs");
+    t.pass("tests/ui/pass_validators.rs");
     t.compile_fail("tests/ui/fail_non_struct.rs");
     t.compile_fail("tests/ui/fail_unnamed_struct.rs");
     t.compile_fail("tests/ui/fail_missing_id.rs");
@@ -12,4 +13,6 @@ fn model_derive_ui() {
     t.compile_fail("tests/ui/fail_id_not_i64.rs");
     t.compile_fail("tests/ui/fail_deleted_at_not_option.rs");
     t.compile_fail("tests/ui/fail_table_and_table_name.rs");
+    t.compile_fail("tests/ui/fail_relation_missing_name.rs");
+    t.compile_fail("tests/ui/fail_relation_bad_property.rs");
 }
