@@ -1,0 +1,5 @@
+error: Primary key field `tean_id` not found in struct
+ --> tests/ui/fail_unknown_primary_key.rs:6:1
+  |
+6 | #[model(table_name = "memberships", primary_key = "user_id", "tean_id")]
+  | ^

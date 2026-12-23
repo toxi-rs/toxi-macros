@@ -1,0 +1,5 @@
+error: relations need an `id` field: they join on it and key the eager-load map by it
+ --> tests/ui/fail_relation_without_id.rs:7:1
+  |
+7 | #[has_many(model = "Post", foreign_key = "membership_id", name = "posts")]
+  | ^

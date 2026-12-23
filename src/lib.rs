@@ -50,7 +50,8 @@
 //!
 //! On the struct: `#[model(table = "...")]` or
 //! `#[model(table_name = "...")]` for the table,
-//! `#[model(primary_key = "...")]` for the key field, and
+//! `#[model(primary_key = "...")]` for the key field, repeated or with
+//! bare names after it for a composite key, and
 //! `#[has_many(...)]`, `#[has_one(...)]`, `#[belongs_to(...)]` for
 //! relations, each taking `model`, `foreign_key` and `name`.
 //!
@@ -162,27 +163,32 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
         }
     }
 
-    let id_type = if !is_composite_pk && has_id_field {
+    // Relations join on `self.id` and key their eager-load maps by i64, so
+    // they have nothing to work with on a struct without one.
+    if !has_id_field {
+        if let Some(attr) = input.attrs.iter().find(|a| {
+            a.path().is_ident("has_many") || a.path().is_ident("has_one") || a.path().is_ident("belongs_to")
+        }) {
+            return Err(syn::Error::new(
+                attr.span(),
+                "relations need an `id` field: they join on it and key the eager-load map by it",
+            ));
+        }
+    }
+
+    if !is_composite_pk {
         if let Some(id_field) = find_field("id") {
-            if is_i64_type(&id_field.ty) {
-                quote!(i64)
-            } else if is_type(&id_field.ty, "Uuid") {
-                quote!(::toxi::db::sqlx::types::Uuid)
-            } else if is_string_type(&id_field.ty) {
-                quote!(String)
-            } else {
+            if !is_i64_type(&id_field.ty)
+                && !is_type(&id_field.ty, "Uuid")
+                && !is_string_type(&id_field.ty)
+            {
                 return Err(syn::Error::new(
                     id_field.ty.span(),
                     "Model derive requires `id` to be of type i64, Uuid, or String",
                 ));
             }
-        } else {
-            quote!(i64)
         }
-    } else {
-        // Composite PK - no single id type
-        quote!(())
-    };
+    }
 
     let has_created_at = field_names_str.iter().any(|f| f == "created_at");
     let has_updated_at = field_names_str.iter().any(|f| f == "updated_at");
@@ -272,13 +278,27 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
 
     let update_sets_str = update_sets_list.join(", ");
     let _ = param_count;
-    let update_where = "WHERE id = ?".to_string();
+
+    // Every write is keyed on the declared primary key, which is `id`
+    // unless #[model(primary_key = ...)] said otherwise.
+    let pk_idents: Vec<syn::Ident> = pk_fields
+        .iter()
+        .map(|pk| syn::Ident::new(pk, proc_macro2::Span::call_site()))
+        .collect();
+    let pk_where = pk_fields
+        .iter()
+        .map(|pk| format!("{} = ?", pk))
+        .collect::<Vec<_>>()
+        .join(" AND ");
+
+    let update_where = format!("WHERE {}", pk_where);
     let update_query = format!("UPDATE {} SET {} {}", table_name, update_sets_str, update_where);
 
-    let hard_delete_query = format!("DELETE FROM {} WHERE id = ?", table_name);
+    let hard_delete_query = format!("DELETE FROM {} WHERE {}", table_name, pk_where);
 
     let delete_impl = if has_deleted_at {
-        let soft_delete_query = format!("UPDATE {} SET deleted_at = ? WHERE id = ?", table_name);
+        let soft_delete_query =
+            format!("UPDATE {} SET deleted_at = ? WHERE {}", table_name, pk_where);
         let field = find_field("deleted_at").unwrap();
         let now_logic = if is_option_datetime_type(&field.ty) {
             quote! { ::toxi::db::chrono::Utc::now() }
@@ -292,8 +312,10 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
 
                 let now = #now_logic;
                 let query = ::toxi::db::query(#soft_delete_query)
-                    .bind(now)
-                    .bind(&self.id);
+                    .bind(now);
+                #(
+                    let query = query.bind(&self.#pk_idents);
+                )*
                 db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_delete
@@ -307,8 +329,10 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 // Lifecycle hooks: before_delete
                 self.before_delete(db).await?;
 
-                let query = ::toxi::db::query(#hard_delete_query)
-                    .bind(&self.id);
+                let query = ::toxi::db::query(#hard_delete_query);
+                #(
+                    let query = query.bind(&self.#pk_idents);
+                )*
                 db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_delete
@@ -319,11 +343,14 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
     };
 
     let restore_impl = if has_deleted_at {
-        let restore_query = format!("UPDATE {} SET deleted_at = NULL WHERE id = ?", table_name);
+        let restore_query =
+            format!("UPDATE {} SET deleted_at = NULL WHERE {}", table_name, pk_where);
         quote! {
             async fn restore(&mut self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<()> {
-                let query = ::toxi::db::query(#restore_query)
-                    .bind(&self.id);
+                let query = ::toxi::db::query(#restore_query);
+                #(
+                    let query = query.bind(&self.#pk_idents);
+                )*
                 db.execute_sql(query).await?;
                 self.deleted_at = None;
                 Ok(())
@@ -576,7 +603,7 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
         let field_ident = f.ident.as_ref().unwrap();
         let field_name = field_ident.to_string();
         let (ty, nullable) = map_rust_type_to_column_type(&f.ty);
-        let primary_key = field_name == "id";
+        let primary_key = pk_fields.contains(&field_name);
         
         quote! {
             ::toxi::db::ColumnSchema {
@@ -589,19 +616,35 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
         }
     });
 
-    let is_persisted_logic = if is_composite_pk {
-        // For composite PK, check if all PK fields have non-default values
-        let pk_checks: Vec<_> = pk_fields.iter().map(|pk| {
-            let pk_ident = syn::Ident::new(pk, proc_macro2::Span::call_site());
-            quote! { self.#pk_ident != Default::default() }
-        }).collect();
-        quote! { #(#pk_checks)&&* }
-    } else if id_type.to_string().contains("i64") {
-        quote! { self.id > 0 }
-    } else if id_type.to_string().contains("Uuid") {
-        quote! { !self.id.is_nil() }
-    } else {
-        quote! { !self.id.is_empty() }
+    // A bare `!= Default::default()` does not infer: serde_json is in every
+    // toxi-db graph and supplies `impl PartialEq<Value> for i64`. Ask the
+    // field's own type instead.
+    let persisted_check = |pk: &str| -> syn::Result<proc_macro2::TokenStream> {
+        let field = find_field(pk)
+            .ok_or_else(|| syn::Error::new(input.span(), format!("Primary key field `{}` not found in struct", pk)))?;
+        let ident = field.ident.as_ref().unwrap();
+        let ty = &field.ty;
+        Ok(if is_i64_type(ty) {
+            quote! { self.#ident > 0 }
+        } else if is_type(ty, "Uuid") {
+            quote! { !self.#ident.is_nil() }
+        } else if is_string_type(ty) {
+            quote! { !self.#ident.is_empty() }
+        } else {
+            quote! { self.#ident != <#ty as ::core::default::Default>::default() }
+        })
+    };
+
+    let is_persisted_logic = {
+        let checks = pk_fields
+            .iter()
+            .map(|pk| persisted_check(pk))
+            .collect::<syn::Result<Vec<_>>>()?;
+        if checks.is_empty() {
+            quote! { false }
+        } else {
+            quote! { #(#checks)&&* }
+        }
     };
 
     let expanded = quote! {
@@ -659,7 +702,9 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
                 )*
                 #updated_at_update_logic
 
-                let query = query.bind(&self.id);
+                #(
+                    let query = query.bind(&self.#pk_idents);
+                )*
                 db.execute_sql(query).await?;
 
                 // Lifecycle hooks: after_update, after_save
@@ -671,8 +716,10 @@ fn derive_model_impl(input: &DeriveInput) -> syn::Result<proc_macro2::TokenStrea
             #delete_impl
 
             async fn force_delete(&self, db: &impl ::toxi::db::Database) -> ::toxi::db::Result<()> {
-                let query = ::toxi::db::query(#hard_delete_query)
-                    .bind(&self.id);
+                let query = ::toxi::db::query(#hard_delete_query);
+                #(
+                    let query = query.bind(&self.#pk_idents);
+                )*
                 db.execute_sql(query).await?;
                 Ok(())
             }
@@ -837,39 +884,65 @@ fn parse_model_attributes(input: &DeriveInput) -> syn::Result<(String, Vec<Strin
         if !attr.path().is_ident("model") {
             continue;
         }
+        // A bare `#[model]` carries nothing to read.
+        if matches!(attr.meta, syn::Meta::Path(_)) {
+            continue;
+        }
 
-        attr.parse_nested_meta(|meta| {
-            if meta.path.is_ident("table_name") {
-                if table_name.is_some() {
-                    return Err(meta.error("duplicate `table_name` in #[model(...)]"));
-                }
-                let lit: LitStr = meta.value()?.parse()?;
-                table_name = Some(lit.value());
-                return Ok(());
-            }
+        // Hand-rolled rather than `parse_nested_meta`, which refuses a bare
+        // literal and so cannot see the second half of
+        // `primary_key = "a", "b"`.
+        let parse = |stream: syn::parse::ParseStream| -> syn::Result<()> {
+            let mut after_primary_key = false;
 
-            if meta.path.is_ident("table") {
-                if table_alias.is_some() {
-                    return Err(meta.error("duplicate `table` in #[model(...)]"));
-                }
-                let lit: LitStr = meta.value()?.parse()?;
-                table_alias = Some(lit.value());
-                return Ok(());
-            }
-
-            if meta.path.is_ident("primary_key") {
-                if let Ok(value) = meta.value() {
-                    let lit: LitStr = value.parse()?;
+            while !stream.is_empty() {
+                if stream.peek(LitStr) {
+                    let lit: LitStr = stream.parse()?;
+                    if !after_primary_key {
+                        return Err(syn::Error::new(
+                            lit.span(),
+                            "a bare string in #[model(...)] only follows `primary_key = \"...\"`",
+                        ));
+                    }
                     primary_keys.push(lit.value());
-                    return Ok(());
+                } else {
+                    let key: syn::Ident = stream.parse()?;
+                    after_primary_key = false;
+
+                    if key == "table_name" {
+                        if table_name.is_some() {
+                            return Err(syn::Error::new(key.span(), "duplicate `table_name` in #[model(...)]"));
+                        }
+                        stream.parse::<syn::Token![=]>()?;
+                        table_name = Some(stream.parse::<LitStr>()?.value());
+                    } else if key == "table" {
+                        if table_alias.is_some() {
+                            return Err(syn::Error::new(key.span(), "duplicate `table` in #[model(...)]"));
+                        }
+                        stream.parse::<syn::Token![=]>()?;
+                        table_alias = Some(stream.parse::<LitStr>()?.value());
+                    } else if key == "primary_key" {
+                        stream.parse::<syn::Token![=]>()?;
+                        primary_keys.push(stream.parse::<LitStr>()?.value());
+                        after_primary_key = true;
+                    } else {
+                        return Err(syn::Error::new(
+                            key.span(),
+                            "unsupported model attribute; expected `table_name = \"...\"`, `table = \"...\"`, or `primary_key = \"...\"`",
+                        ));
+                    }
                 }
-                return Ok(());
+
+                if stream.is_empty() {
+                    break;
+                }
+                stream.parse::<syn::Token![,]>()?;
             }
 
-            Err(meta.error(
-                "unsupported model attribute; expected `table_name = \"...\"`, `table = \"...\"`, or `primary_key = \"...\"`",
-            ))
-        })?;
+            Ok(())
+        };
+
+        attr.parse_args_with(parse)?;
     }
 
     if table_name.is_some() && table_alias.is_some() {

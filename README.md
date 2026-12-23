@@ -156,42 +156,64 @@ error: unsupported model attribute; expected `table_name = "..."`, `table = "...
 
 ### The primary key
 
-In practice the derive wants a field called `id`, typed `i64`, `Uuid` or
-`String`.
+With no `#[model(primary_key = ...)]` the derive wants a field called
+`id`, typed `i64`, `Uuid` or `String`.
 
 ```text
 error: Model derive requires an `id` field or #[model(primary_key = "field1", "field2")] for composite keys
 error: Model derive requires `id` to be of type i64, Uuid, or String
 ```
 
-`primary_key` names a key field and takes one name per occurrence, as
-`primary_key = "a", primary_key = "b"`. A bare second string, as in
-`primary_key = "a", "b"`, is not attribute syntax:
+`primary_key` names the key instead. One name, or several for a composite
+key, written either way:
 
-```text
-error: unexpected literal in nested attribute, expected ident
+```rust
+extern crate toxi_db as toxi;
+use sqlx::FromRow;
+use toxi_db::Model;
+
+#[derive(Model, FromRow)]
+#[model(table_name = "memberships", primary_key = "user_id", "team_id")]
+struct Membership {
+    user_id: i64,
+    team_id: i64,
+    role: String,
+}
 ```
 
-What `primary_key` changes is which fields the INSERT skips and what
-`is_persisted` looks at. It does not change the generated `update`,
-`delete`, `force_delete` or `restore`, which key on `self.id` in every
-case, so a struct with no `id` field does not compile:
-
 ```text
-error[E0609]: no field `id` on type `&mut Membership`
+#[model(primary_key = "user_id", "team_id")]
+#[model(primary_key = "user_id", primary_key = "team_id")]
 ```
 
-and the `is_persisted` it generates for a named key compares the field with
-`Default::default()`, which does not infer when `serde_json` is anywhere in
-the dependency graph, as it is for every toxi-db user:
+A name that is not a field is caught at compile time:
 
 ```text
-error[E0283]: type annotations needed
-  = note: multiple `impl`s satisfying `i64: PartialEq<_>` found in the following crates: `core`, `serde_json`
+error: Primary key field `tean_id` not found in struct
 ```
 
-Give the model an `id`. For a join table, a surrogate `id` alongside the
-unique pair of foreign keys is the shape that works today.
+The named fields are the ones left out of the INSERT and UPDATE column
+lists, the ones `is_persisted` looks at, the ones `schema()` marks
+`primary_key`, and the WHERE clause of the generated `update`, `delete`,
+`force_delete` and `restore`. So a join table with no `id` at all works:
+
+```text
+UPDATE memberships SET role = ? WHERE user_id = ? AND team_id = ?
+DELETE FROM memberships WHERE user_id = ? AND team_id = ?
+```
+
+`is_persisted` asks each key field whether it is still at its zero value,
+by that field's own type: `> 0` for an `i64`, `!is_nil()` for a `Uuid`,
+`!is_empty()` for a `String`, and `!= Default::default()` for anything
+else.
+
+Relations are the one thing that still needs an `id`. `has_many`,
+`has_one` and `belongs_to` join on it and key their eager-load map by it,
+so putting one on a struct without an `id` field says so:
+
+```text
+error: relations need an `id` field: they join on it and key the eager-load map by it
+```
 
 ### Timestamps and soft deletes, by field name
 
