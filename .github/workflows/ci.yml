@@ -14,17 +14,16 @@ jobs:
         with:
           channel: stable
 
-      # The 4 series is unpublished, so the sibling crates come from git.
-      # This cannot live in the manifest: a path patch is a hard error when
-      # CI checks out one crate on its own, and a git patch in the manifest
-      # would follow the crate to crates.io.
-      - name: Resolve the sibling crates from git
+      # toxi-db is a path dev-dependency (a versioned one would be a publish
+      # cycle), so it has to sit next to this checkout.
+      - name: Fetch toxi-db next to this crate
+        run: git clone --depth 1 https://github.com/toxi-rs/toxi-db.git ../toxi-db
+      # toxi-db wants this crate back, and the one on crates.io is 3.x.
+      - name: Point toxi-db at this checkout
         run: |
           mkdir -p .cargo
           cat > .cargo/config.toml <<'EOF'
           [patch.crates-io]
-          toxi-db = { git = "https://github.com/toxi-rs/toxi-db.git", branch = "main" }
-          # toxi-db wants this crate back, and the one on crates.io is 3.x.
           toxi-macros = { path = "." }
           EOF
       - name: Check all targets

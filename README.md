@@ -210,9 +210,9 @@ query. Relations need an `i64` `id` field.
 
 ## Docs
 
-- [Reference](docs/reference.md): every attribute, the generated items and
+- [Reference](https://github.com/toxi-rs/toxi-macros/blob/main/docs/reference.md): every attribute, the generated items and
   SQL, and the compile errors you may see
 
 [Docs](https://rust-toxi.dev/docs/toxi-macros) ·
 [Repo](https://github.com/toxi-rs/toxi-macros) ·
-[Changelog](CHANGELOG.md)
+[Changelog](https://github.com/toxi-rs/toxi-macros/blob/main/CHANGELOG.md)
