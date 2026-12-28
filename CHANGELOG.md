@@ -16,6 +16,8 @@ which remains the full documentation hub.
 ### Changed
 
 - Generated code needs toxi-db 4.
+- A model that has an `id` field and also declares `#[model(primary_key = "other")]` keys its writes on `other`.
+- The minimum supported Rust version is now 1.89.
 
 ### Documentation
 
