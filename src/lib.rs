@@ -1,11 +1,10 @@
 //! # Toxi Macros
 //!
-//! One derive, `#[derive(Model)]`, which writes the `toxi_db::Model` impl
-//! for a struct. You do not normally depend on this crate directly: toxi-db
-//! re-exports the derive, and the code it emits only compiles against
-//! toxi-db anyway.
+//! `#[derive(Model)]` for toxi-db: turn a struct into a database model with
+//! create, update, delete, validation and relations. Use it through
+//! toxi-db, which re-exports the derive, or through the `toxi` facade.
 //!
-//! ```ignore
+//! ```rust
 //! extern crate toxi_db as toxi;
 //!
 //! use sqlx::FromRow;
@@ -19,52 +18,26 @@
 //!     #[validate(email)]
 //!     email: String,
 //! }
+//! # fn main() {}
 //! ```
 //!
-//! Three things have to be in scope, and each has a compile error that
-//! does not immediately say so:
+//! The generated code refers to `::toxi::db`, so add
+//! `extern crate toxi_db as toxi;` at the crate root when you use toxi-db
+//! without the facade. `sqlx` must be a direct dependency with `FromRow`
+//! derived alongside, and each model needs its own module because the
+//! derive adds a `columns` module beside it.
 //!
-//! - The name `toxi`. Everything emitted is an absolute `::toxi::db::`
-//!   path, so `extern crate toxi_db as toxi;` at the crate root when
-//!   toxi-db is used without the facade. Otherwise:
-//!   `cannot find 'toxi' in the list of imported crates`.
-//! - `sqlx`, as a direct dependency. `FromRow` is its derive and
-//!   `Model` requires it. Otherwise:
-//!   `the trait bound 'for<'r> User: FromRow<'r, AnyRow>' is not satisfied`.
-//! - One model per module. A `columns` module is emitted beside each
-//!   struct. Otherwise: `the name 'columns' is defined multiple times`.
-//!
-//! ## What is generated
-//!
-//! `impl Model for User`, with `table_name`, `schema`, `fields`,
-//! `has_soft_delete`, `create`, `update`, `delete`, `force_delete`,
-//! `restore`, `validate` and `is_persisted`. A `pub mod columns` of
-//! `&'static str` constants, one per field, upper-cased. An `impl User`
-//! block holding the relation accessors, when there are any.
-//!
-//! The statements use `?` placeholders and go out through
-//! `toxi_db::query` and `Database::execute_sql`, so they are translated
-//! for whichever backend the pool is connected to.
-//!
-//! ## Attributes
-//!
-//! On the struct: `#[model(table = "...")]` or
-//! `#[model(table_name = "...")]` for the table,
-//! `#[model(primary_key = "...")]` for the key field, repeated or with
-//! bare names after it for a composite key, and
+//! On the struct: `#[model(table = "...")]` (or `table_name`),
+//! `#[model(primary_key = "...")]` for a custom or composite key, and
 //! `#[has_many(...)]`, `#[has_one(...)]`, `#[belongs_to(...)]` for
 //! relations, each taking `model`, `foreign_key` and `name`.
 //!
 //! On a field: `#[validate(email)]`, `url`, `length(min, max)`,
 //! `range(min, max)`, `regex = "..."`, `custom = "method"` and
-//! `unique(table, column)`.
+//! `unique(table, column)`. Fields named `created_at` and `updated_at`
+//! are filled in on write, and `deleted_at` turns on soft deletes.
 //!
-//! The field names `created_at`, `updated_at` and `deleted_at` are
-//! recognised by name: the first two are filled in on write, and the third
-//! turns on soft deletes.
-//!
-//! The README has the full table of what each attribute generates, what
-//! the generated code assumes, and the compile errors with what they mean.
+//! The full reference is in `docs/reference.md` in the repository.
 
 use proc_macro::TokenStream;
 use quote::quote;
@@ -74,11 +47,9 @@ use syn::{
 
 /// Write the `toxi_db::Model` impl for a struct.
 ///
-/// Requires named fields, an `id` field of type `i64`, `Uuid` or `String`,
-/// a resolvable `toxi` crate name, and a `FromRow` impl alongside.
-///
-/// See the crate-level documentation and the README for the attributes,
-/// what is generated, and the compile errors.
+/// Requires named fields, an `id` field of type `i64`, `Uuid` or `String`
+/// (or `#[model(primary_key = ...)]`), a resolvable `toxi` crate name, and
+/// a `FromRow` impl alongside. See the crate docs for the attributes.
 #[proc_macro_derive(Model, attributes(validate, model, has_many, has_one, belongs_to))]
 pub fn derive_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
@@ -1159,4 +1130,14 @@ fn is_type(ty: &Type, name: &str) -> bool {
             .unwrap_or(false),
         _ => false,
     }
+}
+
+// The README and docs pages are compiled as doctests.
+#[cfg(doctest)]
+mod prose {
+    #[doc = include_str!("../README.md")]
+    pub struct Readme;
+
+    #[doc = include_str!("../docs/reference.md")]
+    pub struct Reference;
 }
