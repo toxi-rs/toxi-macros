@@ -42,6 +42,7 @@
 use proc_macro::TokenStream;
 use syn::{parse_macro_input, DeriveInput};
 
+mod api;
 mod attrs;
 mod model;
 mod relations;
@@ -63,6 +64,37 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }
+}
+
+/// Describe a handler for the OpenAPI document `toxi-openapi` writes.
+///
+/// The doc comment becomes the summary (first paragraph) and description
+/// (the rest). Parameter, body and response types come from the
+/// signature. Options, all optional:
+///
+/// - `tag = "users"`, or `tags("a", "b")`
+/// - `operation_id = "getUser"`, default the function name
+/// - `summary = "..."`, `description = "..."`, over the doc comment
+/// - `response(404)`, `response(404, "no such user")`,
+///   `response(409, "taken", body = Conflict)`, repeatable
+/// - `security = "bearer"`, or `security("bearer", "api_key")`
+/// - `public`: no security, whatever the document requires
+/// - `deprecated`, `hidden`
+/// - `strict`: fail to compile if a type has no schema
+/// - `crate = path`: where toxi-openapi is, default `::toxi::openapi`
+///
+/// Use it as `toxi::openapi::api`, or `toxi_openapi::api` without the
+/// facade. The function itself is not changed.
+#[proc_macro_attribute]
+pub fn api(attr: TokenStream, item: TokenStream) -> TokenStream {
+    api::expand(attr.into(), item.into(), quote::quote!(::toxi::openapi)).into()
+}
+
+/// [`api`] for code that depends on `toxi-openapi` directly.
+#[doc(hidden)]
+#[proc_macro_attribute]
+pub fn api_direct(attr: TokenStream, item: TokenStream) -> TokenStream {
+    api::expand(attr.into(), item.into(), quote::quote!(::toxi_openapi)).into()
 }
 
 // The README and docs pages are compiled as doctests.

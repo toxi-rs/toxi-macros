@@ -6,6 +6,10 @@ which remains the full documentation hub.
 
 ## 4.0.0 - 2026-12-18
 
+### Added
+
+- `#[api]` for toxi-openapi: describes a handler from its doc comment and signature, with tags, operation ids, extra responses, security, `public`, `deprecated`, `hidden` and `strict`. The function itself is left as written.
+
 ### Fixed
 
 - Models with `#[has_many]` or `#[has_one]` compile. Every generated relation method, lazy and eager, returns `OrmResult`.

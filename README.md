@@ -208,6 +208,22 @@ fn main() {}
 after `name` and an `eager_load_<name>` that loads many parents in one
 query. Relations need an `i64` `id` field.
 
+## `#[api]` for OpenAPI
+
+The other macro here describes a handler for the OpenAPI document
+toxi-openapi writes. Use it as `toxi::openapi::api` (facade, `openapi`
+feature) or `toxi_openapi::api`; the docs and options are in the
+[toxi-openapi README](https://github.com/toxi-rs/toxi-openapi#api).
+
+```rust,ignore
+/// Fetch a user
+#[api(tag = "users", response(404, "no such user"))]
+async fn show(Path(id): Path<u64>) -> Result<Json<User>> { /* ... */ }
+```
+
+It is compiled and tested in toxi-openapi, which this crate cannot depend
+on.
+
 ## Docs
 
 - [Reference](https://github.com/toxi-rs/toxi-macros/blob/main/docs/reference.md): every attribute, the generated items and
