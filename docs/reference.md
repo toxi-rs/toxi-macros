@@ -8,8 +8,7 @@ Everything `#[derive(Model)]` accepts and generates. See the
 ```rust
 extern crate toxi_db as toxi;
 
-use sqlx::FromRow;
-use toxi_db::Model;
+use toxi_db::{FromRow, Model};
 
 #[derive(Model, FromRow)]
 #[model(table = "users")]
@@ -33,9 +32,12 @@ toxi;` once, at the crate root.
 error[E0433]: cannot find `toxi` in the list of imported crates
 ```
 
-**`sqlx` has to be a direct dependency.** `FromRow` is sqlx's derive, and
-`Model` requires it as a supertrait. The derive does not generate it,
-since reading a row into your struct is sqlx's job.
+**`FromRow` has to be derived next to it.** `Model` requires it as a
+supertrait. `toxi_db::FromRow` reaches sqlx through toxi-db, so your
+crate does not need sqlx. It reads each column by field name and takes
+`#[sqlx(rename = "col")]`, `#[sqlx(default)]` and `#[sqlx(skip)]`. For
+other sqlx options, depend on sqlx and derive `sqlx::FromRow`. Leaving
+`FromRow` off gives:
 
 ```text
 error[E0277]: the trait bound `for<'r> User: FromRow<'r, AnyRow>` is not satisfied
@@ -99,8 +101,7 @@ A `&'static str` constant per field, named in upper case:
 
 ```rust
 extern crate toxi_db as toxi;
-use sqlx::FromRow;
-use toxi_db::{DbPool, Model};
+use toxi_db::{FromRow, DbPool, Model};
 
 #[derive(Model, FromRow)]
 #[model(table = "users")]
@@ -162,8 +163,7 @@ key, written either way:
 
 ```rust
 extern crate toxi_db as toxi;
-use sqlx::FromRow;
-use toxi_db::Model;
+use toxi_db::{FromRow, Model};
 
 #[derive(Model, FromRow)]
 #[model(table_name = "memberships", primary_key = "user_id", "team_id")]
@@ -247,8 +247,7 @@ run before writing. They run in field order and the first failure returns.
 
 ```rust
 extern crate toxi_db as toxi;
-use sqlx::FromRow;
-use toxi_db::Model;
+use toxi_db::{FromRow, Model};
 
 #[derive(Model, FromRow)]
 #[model(table = "users")]
@@ -290,8 +289,7 @@ extern crate toxi_db as toxi;
 
 mod author {
     use crate::book::Book;
-    use sqlx::FromRow;
-    use toxi_db::Model;
+    use toxi_db::{FromRow, Model};
 
     #[derive(Model, FromRow, Clone)]
     #[model(table_name = "authors")]
@@ -303,8 +301,7 @@ mod author {
 
 mod book {
     use crate::author::Author;
-    use sqlx::FromRow;
-    use toxi_db::Model;
+    use toxi_db::{FromRow, Model};
 
     #[derive(Model, FromRow, Clone)]
     #[model(table_name = "books")]
@@ -370,7 +367,8 @@ body is not supported.
 
 ## What it does not do
 
-- No `FromRow`. That is sqlx's derive and you add it yourself.
+- No `FromRow` from `Model` itself. Derive `toxi_db::FromRow` (or
+  `sqlx::FromRow`) beside it.
 - No `CREATE TABLE`. Migrations are SQL files you write;
   `toxi make-migrations` can draft one from `schema()`.
 - No key read-back after an INSERT.

@@ -4,6 +4,12 @@ Per-crate history extracted from the monolith changelog
 ([toxi-rs/toxi-macros](https://github.com/toxi-rs/toxi-macros/blob/main/CHANGELOG.md)),
 which remains the full documentation hub.
 
+## Unreleased
+
+### Added
+
+- `#[derive(FromRow)]`, re-exported as `toxi_db::FromRow`. It writes the row reading through toxi-db's sqlx, so a model no longer needs sqlx in your `Cargo.toml`. Takes `#[sqlx(rename)]`, `#[sqlx(default)]` and `#[sqlx(skip)]`. sqlx's own derive still works.
+
 ## 4.0.0 - 2026-12-18
 
 ### Added

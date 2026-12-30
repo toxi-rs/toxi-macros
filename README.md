@@ -10,7 +10,6 @@ You normally use the derive through toxi-db, which re-exports it:
 ```toml
 [dependencies]
 toxi-db = "4"
-sqlx = { version = "0.8", default-features = false, features = ["derive"] }
 ```
 
 Through the facade, enable the `database` feature of `toxi` instead. This
@@ -21,8 +20,7 @@ crate has no feature flags.
 ```rust
 extern crate toxi_db as toxi;
 
-use sqlx::FromRow;
-use toxi_db::{DbPool, Model, OrmResult};
+use toxi_db::{FromRow, DbPool, Model, OrmResult};
 
 #[derive(Model, FromRow)]
 #[model(table = "users")]
@@ -57,7 +55,8 @@ Three things need to be in place:
 - **The name `toxi`.** The generated code refers to `::toxi::db`. Through
   the facade this works already. With toxi-db on its own, add
   `extern crate toxi_db as toxi;` once at the crate root.
-- **`sqlx` as a direct dependency**, and `FromRow` derived next to `Model`.
+- **`FromRow` derived next to `Model`.** `toxi_db::FromRow` needs no sqlx
+  in your `Cargo.toml`; `sqlx::FromRow` works too if you depend on sqlx.
 - **One model per module.** The derive adds a `columns` module beside the
   struct, so two models in one module clash. Put each in its own file or
   `mod` block, at module scope (not inside a function).
@@ -89,8 +88,7 @@ Each field gets a constant in the generated `columns` module:
 
 ```rust
 # extern crate toxi_db as toxi;
-use sqlx::FromRow;
-use toxi_db::{DbPool, Model};
+use toxi_db::{FromRow, DbPool, Model};
 
 #[derive(Model, FromRow)]
 #[model(table = "users")]
@@ -165,8 +163,7 @@ extern crate toxi_db as toxi;
 
 mod author {
     use crate::book::Book;
-    use sqlx::FromRow;
-    use toxi_db::Model;
+    use toxi_db::{FromRow, Model};
 
     #[derive(Model, FromRow, Clone)]
     #[model(table_name = "authors")]
@@ -178,8 +175,7 @@ mod author {
 
 mod book {
     use crate::author::Author;
-    use sqlx::FromRow;
-    use toxi_db::Model;
+    use toxi_db::{FromRow, Model};
 
     #[derive(Model, FromRow, Clone)]
     #[model(table_name = "books")]

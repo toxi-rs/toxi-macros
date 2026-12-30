@@ -7,8 +7,7 @@
 //! ```rust
 //! extern crate toxi_db as toxi;
 //!
-//! use sqlx::FromRow;
-//! use toxi_db::Model;
+//! use toxi_db::{FromRow, Model};
 //!
 //! #[derive(Model, FromRow)]
 //! #[model(table = "users")]
@@ -23,8 +22,9 @@
 //!
 //! The generated code refers to `::toxi::db`, so add
 //! `extern crate toxi_db as toxi;` at the crate root when you use toxi-db
-//! without the facade. `sqlx` must be a direct dependency with `FromRow`
-//! derived alongside, and each model needs its own module because the
+//! without the facade. Derive `FromRow` alongside: `toxi_db::FromRow` works
+//! without sqlx in your `Cargo.toml`, and `sqlx::FromRow` works too if you
+//! depend on sqlx yourself. Each model needs its own module because the
 //! derive adds a `columns` module beside it.
 //!
 //! On the struct: `#[model(table = "...")]` (or `table_name`),
@@ -44,6 +44,7 @@ use syn::{parse_macro_input, DeriveInput};
 
 mod api;
 mod attrs;
+mod from_row;
 mod model;
 mod relations;
 mod types;
@@ -61,6 +62,24 @@ pub fn derive_model(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
 
     match derive_model_impl(&input) {
+        Ok(tokens) => tokens.into(),
+        Err(err) => err.to_compile_error().into(),
+    }
+}
+
+/// Write a `sqlx::FromRow` impl that reaches sqlx through `toxi::db`, so
+/// your crate does not need sqlx as a dependency.
+///
+/// Use it next to `Model` as `toxi_db::FromRow` (or `toxi::db::FromRow`).
+/// Columns are read by field name. Field options: `#[sqlx(rename = "col")]`,
+/// `#[sqlx(default)]` for a column that may be missing from the row, and
+/// `#[sqlx(skip)]` to fill the field with `Default`. For anything else,
+/// derive `sqlx::FromRow` instead.
+#[proc_macro_derive(FromRow, attributes(sqlx))]
+pub fn derive_from_row(input: TokenStream) -> TokenStream {
+    let input = parse_macro_input!(input as DeriveInput);
+
+    match from_row::derive_from_row_impl(&input) {
         Ok(tokens) => tokens.into(),
         Err(err) => err.to_compile_error().into(),
     }

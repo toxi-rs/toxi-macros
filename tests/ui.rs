@@ -6,6 +6,7 @@ fn model_derive_ui() {
     t.pass("tests/ui/pass_relations.rs");
     t.pass("tests/ui/pass_validators.rs");
     t.pass("tests/ui/pass_composite_pk.rs");
+    t.pass("tests/ui/pass_from_row.rs");
     t.compile_fail("tests/ui/fail_non_struct.rs");
     t.compile_fail("tests/ui/fail_unnamed_struct.rs");
     t.compile_fail("tests/ui/fail_missing_id.rs");
