@@ -12,6 +12,8 @@ which remains the full documentation hub.
 
 ## 4.0.0 - 2026-12-18
 
+`#[api]` writes the OpenAPI description of a handler from its signature and doc comment.
+
 ### Added
 
 - `#[api]` for toxi-openapi: describes a handler from its doc comment and signature, with tags, operation ids, extra responses, security, `public`, `deprecated`, `hidden` and `strict`. The function itself is left as written.
